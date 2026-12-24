@@ -39,6 +39,18 @@ async def test_sentences(hass, data, lists):
     assert costco["history"][1]["action"] in ("removed", "completed")
 
 
+async def test_remove_takes_the_open_one(hass, data, lists):
+    """Last week's checked-off cheese doesn't get in the way of today's."""
+    _, costco = lists
+    await _say(hass, "add cheese to my Costco list")
+    await _say(hass, "check off cheese on my costco list")
+    await _say(hass, "add cheese to my Costco list")
+    assert (len(costco["items"]), len(costco["completed"])) == (1, 1)
+    await _say(hass, "remove cheese from my Costco list")
+    assert costco["items"] == []
+    assert costco["history"][0]["count"] == 2
+
+
 async def test_new_name_works_right_away(hass, data, lists):
     _, costco = lists
     await data.async_update_list(costco["id"], name="Hardware store")

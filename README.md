@@ -27,7 +27,8 @@ Requires Home Assistant 2026.3 or newer.
 
 ## Good to know
 
-- An item that's checked off leaves the to-do list straight away and moves to the history. Automations see it as *removed*, not *completed*.
+- Checked-off items stay on the to-do list as *completed*, below the open ones, so automations can tell *completed* from *removed*. Each time Home Assistant starts, only the 50 most recent are kept there; the history is separate.
+- "Remove cheese" takes the open cheese if there is one. If the only cheese is already checked off, it clears that check-off and the history keeps it.
 - In Home Assistant 2026.3, the spoken sentence "remove … from …" is treated as checking the item off, so the history says *completed*.
 - New lists are available to Assist unless you've turned off exposing new entities under Settings › Voice assistants.
 

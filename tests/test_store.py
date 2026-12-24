@@ -97,6 +97,30 @@ async def test_history_limit_and_forgetting(data, monkeypatch):
     assert lst["history"] == []
 
 
+async def test_forgetting_also_clears_check_offs(data):
+    lst = await data.async_create_list("Shopping")
+    for name in "AB":
+        item = await data.async_add_item(lst["id"], name)
+        await data.async_take_off(lst["id"], [item["uid"]], COMPLETED)
+    await data.async_forget(lst["id"], lst["history"][0]["id"])
+    assert _names(lst["completed"]) == ["A"]
+    await data.async_forget(lst["id"])
+    assert lst["completed"] == []
+
+
+async def test_old_check_offs_clear_at_startup(hass, data, monkeypatch):
+    monkeypatch.setattr(store, "KEEP_COMPLETED", 2)
+    lst = await data.async_create_list("Shopping")
+    for name in "ABC":
+        item = await data.async_add_item(lst["id"], name)
+        await data.async_take_off(lst["id"], [item["uid"]], COMPLETED)
+    assert _names(lst["completed"]) == ["C", "B", "A"]
+    fresh = ListsData(hass)
+    await fresh.async_load()
+    assert _names(fresh.lists[lst["id"]]["completed"]) == ["C", "B"]
+    assert _names(fresh.lists[lst["id"]]["history"]) == ["C", "B", "A"]
+
+
 async def test_survives_restart(hass, data, hass_storage):
     lst = await data.async_create_list("Shopping", "mdi:cart")
     eggs = await data.async_add_item(lst["id"], "Eggs")

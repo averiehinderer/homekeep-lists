@@ -24,6 +24,11 @@ STORAGE_VERSION = 1
 MAX_LIST_NAME = 60
 MAX_ITEM_NAME = 200
 MAX_HISTORY = 500  # different items remembered per list; the oldest drop off
+# Check-offs kept as completed on the to-do entity. Home Assistant tells automations
+# that an item was removed when it disappears, so old ones are only cleared out at
+# startup, when nothing is watching yet. The hard limit is for very long uptimes.
+KEEP_COMPLETED = 50
+MAX_COMPLETED = 500
 
 COMPLETED = "completed"
 REMOVED = "removed"
@@ -63,6 +68,8 @@ class ListsData:
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.lists = {lst["id"]: lst for lst in data.get("lists", [])}
+        for lst in self.lists.values():
+            lst["completed"] = lst.get("completed", [])[:KEEP_COMPLETED]
 
     async def async_save(self) -> None:
         await self._store.async_save({"lists": list(self.lists.values())})
@@ -100,6 +107,7 @@ class ListsData:
             "icon": _icon(icon),
             "created_at": dt_util.utcnow().isoformat(),
             "items": [],
+            "completed": [],
             "history": [],
         }
         self.lists[lst["id"]] = lst
@@ -128,19 +136,22 @@ class ListsData:
 
     # Items
 
-    def _item(self, lst: dict[str, Any], uid: str) -> dict[str, Any]:
-        for item in lst["items"]:
+    def _item(self, lst: dict[str, Any], uid: str, where: str = "items") -> dict[str, Any]:
+        for item in lst[where]:
             if item["uid"] == uid:
                 return item
         raise ValueError("That item isn't on the list any more")
+
+    @staticmethod
+    def _open_named(lst: dict[str, Any], name: str) -> dict[str, Any] | None:
+        return next((i for i in lst["items"] if i["name"].casefold() == name.casefold()), None)
 
     async def async_add_item(self, list_id: str, name: str) -> dict[str, Any]:
         """Add an item. One that's already on the list isn't added twice."""
         lst = self.get(list_id)
         name = _clean(name, MAX_ITEM_NAME, "Item")
-        for item in lst["items"]:
-            if item["name"].casefold() == name.casefold():
-                return item
+        if item := self._open_named(lst, name):
+            return item
         item = {"uid": ulid_now(), "name": name, "added_at": dt_util.utcnow().isoformat()}
         lst["items"].append(item)
         await self.async_save()
@@ -150,21 +161,53 @@ class ListsData:
         lst = self.get(list_id)
         item = self._item(lst, uid)
         name = _clean(name, MAX_ITEM_NAME, "Item")
-        if any(
-            i["uid"] != uid and i["name"].casefold() == name.casefold() for i in lst["items"]
-        ):
+        if self._open_named(lst, name) not in (None, item):
             raise ValueError(f"{name} is already on the list")
         item["name"] = name
         await self.async_save()
         return item
 
     async def async_take_off(self, list_id: str, uids: list[str], action: str) -> None:
-        """Move items from the list to its history, as completed or removed."""
+        """Move open items to the history, as completed or removed."""
         lst = self.get(list_id)
-        items = [self._item(lst, uid) for uid in dict.fromkeys(uids)]
+        self._take_off(lst, [self._item(lst, uid) for uid in dict.fromkeys(uids)], action)
+        await self.async_save()
+
+    def _take_off(self, lst: dict[str, Any], items: list[dict[str, Any]], action: str) -> None:
         for item in items:
             lst["items"].remove(item)
             self._remember(lst, item["name"], action)
+            if action == COMPLETED:
+                done = {**item, "completed_at": dt_util.utcnow().isoformat()}
+                lst["completed"].insert(0, done)
+        del lst["completed"][MAX_COMPLETED:]
+
+    async def async_delete_items(self, list_id: str, uids: list[str]) -> None:
+        """Remove open items, or clear completed ones, which stay in the history."""
+        lst = self.get(list_id)
+        wanted = dict.fromkeys(uids)
+        done = [i for i in lst["completed"] if i["uid"] in wanted]
+        done_uids = {i["uid"] for i in done}
+        still_open = [self._item(lst, uid) for uid in wanted if uid not in done_uids]
+        self._take_off(lst, still_open, REMOVED)
+        for item in done:
+            lst["completed"].remove(item)
+        await self.async_save()
+
+    async def async_uncheck(self, list_id: str, uid: str) -> None:
+        """Undo a check-off: back on the list, and that time isn't counted."""
+        lst = self.get(list_id)
+        item = self._item(lst, uid, "completed")
+        if self._open_named(lst, item["name"]):
+            raise ValueError(f"{item['name']} is already on the list")
+        lst["completed"].remove(item)
+        lst["items"].append({k: v for k, v in item.items() if k != "completed_at"})
+        for record in lst["history"]:
+            if record["name"].casefold() == item["name"].casefold():
+                record["count"] -= 1
+                if not record["count"]:
+                    lst["history"].remove(record)
+                break
         await self.async_save()
 
     async def async_move_item(self, list_id: str, uid: str, previous_uid: str | None) -> None:
@@ -199,15 +242,18 @@ class ListsData:
         del lst["history"][MAX_HISTORY:]
 
     async def async_forget(self, list_id: str, history_id: str | None = None) -> None:
-        """Delete one history record, or all of them."""
+        """Delete one history record, or all of them, and the check-offs behind them."""
         lst = self.get(list_id)
         if history_id is None:
             lst["history"].clear()
+            lst["completed"].clear()
         else:
-            kept = [h for h in lst["history"] if h["id"] != history_id]
-            if len(kept) == len(lst["history"]):
+            record = next((h for h in lst["history"] if h["id"] == history_id), None)
+            if record is None:
                 raise ValueError("That isn't in the history any more")
-            lst["history"][:] = kept
+            lst["history"].remove(record)
+            key = record["name"].casefold()
+            lst["completed"][:] = [i for i in lst["completed"] if i["name"].casefold() != key]
         await self.async_save()
 
 

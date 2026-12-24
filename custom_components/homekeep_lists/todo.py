@@ -14,9 +14,10 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_UPDATED
-from .store import COMPLETED, REMOVED, ListsData, other_spoken_name
+from .store import COMPLETED, ListsData, other_spoken_name
 
 
 async def async_setup_entry(
@@ -43,7 +44,7 @@ async def async_setup_entry(
 
 
 class ListEntity(TodoListEntity):
-    """One list. Items that are checked off or removed move to the list's history."""
+    """One list: its open items, then recent check-offs as completed."""
 
     _attr_should_poll = False
     _attr_supported_features = (
@@ -64,9 +65,19 @@ class ListEntity(TodoListEntity):
         lst = self._data.lists[self._list_id]
         self._attr_name = lst["name"]
         self._attr_icon = lst["icon"]
+        # Open items go first: "remove cheese" takes the first cheese it finds, and
+        # that has to be the one still to buy, not one checked off last week.
         self._attr_todo_items = [
             TodoItem(uid=i["uid"], summary=i["name"], status=TodoItemStatus.NEEDS_ACTION)
             for i in lst["items"]
+        ] + [
+            TodoItem(
+                uid=i["uid"],
+                summary=i["name"],
+                status=TodoItemStatus.COMPLETED,
+                completed=dt_util.parse_datetime(i["completed_at"]),
+            )
+            for i in lst["completed"]
         ]
 
     async def async_added_to_hass(self) -> None:
@@ -106,9 +117,15 @@ class ListEntity(TodoListEntity):
     async def async_update_todo_item(self, item: TodoItem) -> None:
         try:
             current = next(i for i in self._attr_todo_items or [] if i.uid == item.uid)
+            was_done = current.status == TodoItemStatus.COMPLETED
+            done = item.status == TodoItemStatus.COMPLETED
+            if was_done and not done:
+                await self._data.async_uncheck(self._list_id, item.uid)
             if item.summary and item.summary != current.summary:
+                if was_done and done:
+                    raise ValueError("Completed items can't be renamed")
                 await self._data.async_rename_item(self._list_id, item.uid, item.summary)
-            if item.status == TodoItemStatus.COMPLETED:
+            if done and not was_done:
                 await self._data.async_take_off(self._list_id, [item.uid], COMPLETED)
         except StopIteration:
             raise ServiceValidationError("That item isn't on the list any more") from None
@@ -117,7 +134,7 @@ class ListEntity(TodoListEntity):
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         try:
-            await self._data.async_take_off(self._list_id, uids, REMOVED)
+            await self._data.async_delete_items(self._list_id, uids)
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
 

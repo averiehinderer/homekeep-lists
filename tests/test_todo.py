@@ -3,6 +3,7 @@
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 
 async def _call(hass, service, entity_id="todo.shopping", **kwargs):
@@ -45,6 +46,87 @@ async def test_actions_share_history(hass, data):
         ("Milk", "removed"),
         ("Eggs", "completed"),
     ]
+
+
+async def _items(hass):
+    res = await hass.services.async_call(
+        "todo",
+        "get_items",
+        target={"entity_id": "todo.shopping"},
+        blocking=True,
+        return_response=True,
+    )
+    return [(i["summary"], i["status"]) for i in res["todo.shopping"]["items"]]
+
+
+async def test_completed_items_stay_completed(hass, data):
+    lst = await data.async_create_list("Shopping")
+    await hass.async_block_till_done()
+    for item in ("Eggs", "Milk"):
+        await _call(hass, "add_item", item=item)
+    await _call(hass, "update_item", item="Eggs", status="completed")
+    assert await _items(hass) == [("Milk", "needs_action"), ("Eggs", "completed")]
+    assert hass.states.get("todo.shopping").state == "1"
+
+    # Unchecking undoes it.
+    await _call(hass, "update_item", item="Eggs", status="needs_action")
+    assert await _items(hass) == [("Milk", "needs_action"), ("Eggs", "needs_action")]
+    assert lst["history"] == []
+
+    # Clearing completed items leaves the history alone.
+    await _call(hass, "update_item", item="Eggs", status="completed")
+    await _call(hass, "remove_completed_items")
+    assert await _items(hass) == [("Milk", "needs_action")]
+    assert [(h["name"], h["action"]) for h in lst["history"]] == [("Eggs", "completed")]
+
+
+async def test_unchecking_when_its_on_the_list_again(hass, data):
+    lst = await data.async_create_list("Shopping")
+    await hass.async_block_till_done()
+    await _call(hass, "add_item", item="Eggs")
+    await _call(hass, "update_item", item="Eggs", status="completed")
+    await _call(hass, "add_item", item="Eggs")
+    with pytest.raises(ServiceValidationError, match="already on the list"):
+        await _call(hass, "update_item", item=lst["completed"][0]["uid"], status="needs_action")
+
+
+async def test_automations_see_the_right_change(hass, data):
+    """Uses Home Assistant's own to-do triggers (2026.3 doesn't have them)."""
+    pytest.importorskip("homeassistant.components.todo.trigger")
+    assert await async_setup_component(hass, "homeassistant", {})
+    await data.async_create_list("Shopping")
+    await hass.async_block_till_done()
+    seen = []
+    hass.bus.async_listen("saw", lambda event: seen.append(event.data["what"]))
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": [
+                {
+                    "alias": what,
+                    "triggers": {
+                        "trigger": f"todo.item_{what}",
+                        "target": {"entity_id": "todo.shopping"},
+                    },
+                    "actions": {"event": "saw", "event_data": {"what": what}},
+                }
+                for what in ("added", "completed", "removed")
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    async def after(service, **kwargs):
+        seen.clear()
+        await _call(hass, service, **kwargs)
+        return list(seen)
+
+    for _ in range(2):  # the second time round, last week's eggs are still there
+        assert await after("add_item", item="Eggs") == ["added"]
+        assert await after("update_item", item="Eggs", status="completed") == ["completed"]
+    assert await after("add_item", item="Eggs") == ["added"]
+    assert await after("remove_item", item="Eggs") == ["removed"]
 
 
 async def test_errors_are_readable(hass, data):
