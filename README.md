@@ -2,10 +2,12 @@
 
 Shared household lists for Home Assistant, such as shopping, Costco or packing. A companion to [Homekeep Chores](https://github.com/averiehinderer/homekeep).
 
-**In progress.** Lists, history and voice support work now. The Lists page in the sidebar and the printable view come next, so there's no way to create a list from the screen yet. See [tasks/plan.md](tasks/plan.md).
+**In progress.** The printable view comes next. See [tasks/plan.md](tasks/plan.md).
 
 ## Features
 
+- **Lists page** in the sidebar: a square button for each list, with an icon you choose. It works on phones and computers, and changes show up everywhere right away.
+- **On a list**: add items, check them off, tap one to rename it, or remove it. Tap something in the history to put it back.
 - **Each list is a Home Assistant to-do list**, so automations, dashboards and voice assistants can all use it.
 - **History** for each list: every different item that was checked off or removed, when, and how many times. The 500 most recent are kept.
 - **No doubles**: adding something that's already on the list changes nothing.
@@ -32,6 +34,13 @@ Requires Home Assistant 2026.3 or newer.
 - In Home Assistant 2026.3, the spoken sentence "remove … from …" is treated as checking the item off, so the history says *completed*.
 - New lists are available to Assist unless you've turned off exposing new entities under Settings › Voice assistants.
 
+## Links
+
+| Path | Opens |
+| --- | --- |
+| `/homekeep-lists` | All lists |
+| `/homekeep-lists?list=<id>` | One list (copy the address while it's open) |
+
 ## Data
 
 Stored in Home Assistant's `.storage/homekeep_lists.lists` (included in backups). Deleting a list deletes its history.
@@ -46,3 +55,5 @@ pip install -r requirements_test.txt
 pip install $(python tests/pinned.py)
 pytest
 ```
+
+The page is a plain web component in `custom_components/homekeep_lists/frontend/` with no build step.

@@ -14,5 +14,6 @@ conversation = json.loads((ROOT / "components/conversation/manifest.json").read_
 constraints = (ROOT / "package_constraints.txt").read_text().splitlines()
 print(
     *conversation["requirements"],  # for the voice tests
-    *(line for line in constraints if line.startswith("habluetooth==")),  # for the test plugin
+    # for the test plugin and the Lists page
+    *(i for i in constraints if i.startswith(("habluetooth==", "home-assistant-frontend=="))),
 )

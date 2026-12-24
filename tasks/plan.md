@@ -3,7 +3,7 @@
 Replace Alexa's lists with ones kept in Home Assistant, used from computers, phones and voice assistants.
 
 1. **Foundation** (done): storage, history, a to-do entity per list, the API for the page, tests.
-2. **Lists page**: "Lists" in the sidebar, full width, a square button per list with its icon, and a button for new lists. A list's page has its items, its history (tap to put back), name and icon editing, and delete. Live sync.
+2. **Lists page** (done): "Lists" in the sidebar, full width, a square button per list with its icon, and a button for new lists. A list's page has its items, its history (tap to put back), name and icon editing, and delete. Live sync.
 3. **Printable view** for each list, checked from a computer and the phone app.
 4. **Voice check** (on hold until the local voice setup is ready) on real devices, with the local LLM.
 
