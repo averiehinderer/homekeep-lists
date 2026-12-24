@@ -1,0 +1,47 @@
+# Homekeep Lists
+
+Shared household lists for Home Assistant, such as shopping, Costco or packing. A companion to [Homekeep Chores](https://github.com/averiehinderer/homekeep).
+
+**In progress.** Lists, history and voice support work now. The Lists page in the sidebar and the printable view come next, so there's no way to create a list from the screen yet. See [tasks/plan.md](tasks/plan.md).
+
+## Features
+
+- **Each list is a Home Assistant to-do list**, so automations, dashboards and voice assistants can all use it.
+- **History** for each list: every different item that was checked off or removed, when, and how many times. The 500 most recent are kept.
+- **No doubles**: adding something that's already on the list changes nothing.
+- **Voice**, with the sentences Home Assistant already knows, or an LLM connected to Assist:
+  - "Add eggs to my shopping list"
+  - "Remove cheese from my Costco list"
+  - "Check off milk on my Costco list"
+- **Say it with or without "list"**: a list named "Costco" also answers to "Costco list", and the other way round. Two lists can't differ only by that word.
+- **Read-only accounts** can look but not change anything.
+
+## Install
+
+1. In Home Assistant, open the Marketplace (HACS) › ⋮ › **Custom repositories**.
+2. Add `https://github.com/averiehinderer/homekeep-lists` with type **Integration**.
+3. Install **Homekeep Lists** and restart Home Assistant.
+4. Settings › Devices & services › **Add integration** › Homekeep Lists.
+
+Requires Home Assistant 2026.3 or newer.
+
+## Good to know
+
+- An item that's checked off leaves the to-do list straight away and moves to the history. Automations see it as *removed*, not *completed*.
+- In Home Assistant 2026.3, the spoken sentence "remove … from …" is treated as checking the item off, so the history says *completed*.
+- New lists are available to Assist unless you've turned off exposing new entities under Settings › Voice assistants.
+
+## Data
+
+Stored in Home Assistant's `.storage/homekeep_lists.lists` (included in backups). Deleting a list deletes its history.
+
+## Develop
+
+Needs Python 3.14.
+
+```
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements_test.txt
+pip install $(python tests/pinned.py)
+pytest
+```

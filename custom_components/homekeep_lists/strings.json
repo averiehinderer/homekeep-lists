@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Lists",
+        "description": "Adds shared lists to Home Assistant that pages, automations and voice assistants can use."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Lists is already set up."
+    }
+  }
+}
