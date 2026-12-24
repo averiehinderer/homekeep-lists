@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 
 from . import websocket
 from .const import DEFAULT_ICON, DOMAIN, PANEL_ELEMENT, PANEL_URL_PATH, STATIC_URL, TITLE
+from .print_view import PrintView
 from .store import ListsData
 
 PLATFORMS = [Platform.TODO]
@@ -31,12 +32,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     domain_data = hass.data.setdefault(DOMAIN, {})
     domain_data["data"] = data
 
-    # Commands and static paths can't be unregistered, so only add them once per HA run.
+    # Commands, views and static paths can't be unregistered, so only add them once per HA run.
     if not domain_data.get("registered"):
         websocket.async_register(hass)
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), cache_headers=False)]
         )
+        hass.http.register_view(PrintView())
         domain_data["registered"] = True
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

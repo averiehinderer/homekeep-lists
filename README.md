@@ -2,12 +2,11 @@
 
 Shared household lists for Home Assistant, such as shopping, Costco or packing. A companion to [Homekeep Chores](https://github.com/averiehinderer/homekeep).
 
-**In progress.** The printable view comes next. See [tasks/plan.md](tasks/plan.md).
-
 ## Features
 
 - **Lists page** in the sidebar: a square button for each list, with an icon you choose. It works on phones and computers, and changes show up everywhere right away.
 - **On a list**: add items, check them off, tap one to rename it, or remove it. Tap something in the history to put it back.
+- **Print** a list with checkboxes from the printer button. Long lists print in two columns.
 - **Each list is a Home Assistant to-do list**, so automations, dashboards and voice assistants can all use it.
 - **History** for each list: every different item that was checked off or removed, when, and how many times. The 500 most recent are kept.
 - **No doubles**: adding something that's already on the list changes nothing.
@@ -33,6 +32,7 @@ Requires Home Assistant 2026.3 or newer.
 - "Remove cheese" takes the open cheese if there is one. If the only cheese is already checked off, it clears that check-off and the history keeps it.
 - In Home Assistant 2026.3, the spoken sentence "remove … from …" is treated as checking the item off, so the history says *completed*.
 - New lists are available to Assist unless you've turned off exposing new entities under Settings › Voice assistants.
+- The printer button opens the list in a new browser tab, also from the phone apps, which can't print themselves. That tab's address works for up to an hour without signing in, so don't share it.
 
 ## Links
 

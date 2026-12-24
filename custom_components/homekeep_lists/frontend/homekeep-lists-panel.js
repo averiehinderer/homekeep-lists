@@ -9,12 +9,12 @@ const STYLE = `
            color: var(--app-header-text-color, var(--text-primary-color)); }
   header h1 { flex: 1; min-width: 0; font-size: 20px; font-weight: 400; margin: 0;
               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  header button { background: none; border: none; color: inherit; cursor: pointer; padding: 0;
+  header button, header a { background: none; border: none; color: inherit; cursor: pointer; padding: 0;
                   width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
-  header button:hover { background: rgba(255,255,255,0.12); }
+  header button:hover, header a:hover { background: rgba(255,255,255,0.12); }
   main { padding: 16px; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  header button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  header button:focus-visible, header a:focus-visible { outline-color: currentColor; outline-offset: -4px; }
   h2 { font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em;
        color: var(--secondary-text-color); margin: 8px 4px; }
 
@@ -97,6 +97,7 @@ const ICON_BACK = "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5
 const ICON_MENU = "M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z";
 const ICON_DELETE = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z";
 const ICON_EDIT = "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z";
+const ICON_PRINT = "M18,3H6V7H18M19,12A1,1 0 0,1 18,11A1,1 0 0,1 19,10A1,1 0 0,1 20,11A1,1 0 0,1 19,12M16,19H8V14H16M19,8H5A3,3 0 0,0 2,11V17H6V21H18V17H22V11A3,3 0 0,0 19,8Z";
 const ICON_PLUS = "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z";
 const ICON_CHECK = "M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z";
 
@@ -111,6 +112,7 @@ const ICONS = [
   ["book-open-variant", "Books"], ["movie-open", "Movies"], ["gamepad-variant", "Games"], ["star", "Star"],
 ];
 const HISTORY_STEP = 30;
+const PRINT_LINK_LASTS = 60 * 60; // seconds
 
 const svg = (path) =>
   `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="${path}"></path></svg>`;
@@ -130,6 +132,7 @@ class HomekeepListsPanel extends HTMLElement {
     this._renaming = null; // { uid, name } of the item being edited
     this._busy = new Set(); // rows waiting for the server
     this._historyShown = HISTORY_STEP;
+    this._print = null; // { listId, url, at }: signed link to the printable page
     this._dialog = null; // { kind: "new" | "edit" | "delete" | "clear", name, icon, error, saving }
   }
 
@@ -274,6 +277,7 @@ class HomekeepListsPanel extends HTMLElement {
     } catch (err) {
       error = err;
     }
+    if (result && listId) await this._signPrint(listId);
     if (ticket !== this._ticket) return; // a newer request is on its way
     if (result) {
       this._canEdit = result.can_edit;
@@ -285,6 +289,24 @@ class HomekeepListsPanel extends HTMLElement {
       if (error.code === "not_found") this._list = null;
     }
     this._render();
+  }
+
+  // The phone apps can't print, but open this link in the phone's browser. That isn't
+  // signed in, so the link has to be signed. It's made ahead of time, because browsers
+  // block new tabs that open later than the tap. Renewed well before it runs out.
+  async _signPrint(listId) {
+    const age = (Date.now() - this._print?.at) / 1000;
+    if (this._print?.listId === listId && age < PRINT_LINK_LASTS / 2) return;
+    try {
+      const { path } = await this._hass.callWS({
+        type: "auth/sign_path",
+        path: `/api/homekeep_lists/print/${listId}`,
+        expires: PRINT_LINK_LASTS,
+      });
+      this._print = { listId, url: this._hass.hassUrl(path), at: Date.now() };
+    } catch (err) {
+      console.warn("homekeep-lists: printing unavailable", err);
+    }
   }
 
   // Make a change, then show the result. Returns false if it failed.
@@ -460,11 +482,15 @@ class HomekeepListsPanel extends HTMLElement {
       : this._narrow
         ? `<button data-action="menu" data-key="menu" aria-label="Menu">${svg(ICON_MENU)}</button>`
         : "";
-    const right =
+    const print =
+      this._list && this._print?.listId === this._listId
+        ? `<a href="${esc(this._print.url)}" target="_blank" rel="noopener" data-key="print" aria-label="Print list" title="Print list">${svg(ICON_PRINT)}</a>`
+        : "";
+    const edit =
       this._list && this._canEdit
         ? `<button data-action="edit" data-key="edit" aria-label="Edit list" title="Edit list">${svg(ICON_EDIT)}</button>`
         : "";
-    return `<header>${left}<h1>${esc(this._listId ? this._list?.name || "" : "Lists")}</h1>${right}</header>`;
+    return `<header>${left}<h1>${esc(this._listId ? this._list?.name || "" : "Lists")}</h1>${print}${edit}</header>`;
   }
 
   _allLists() {
