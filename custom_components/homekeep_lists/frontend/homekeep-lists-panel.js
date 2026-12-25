@@ -118,6 +118,17 @@ const svg = (path) =>
   `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="${path}"></path></svg>`;
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// The Android app. Before version 2026.12.4 it can't open a page of its own server in the
+// browser from a normal link, and nothing happens. It does pass on "intent:" links.
+const inAndroidApp = () =>
+  Boolean(window.externalAppV2 || window.externalApp) ||
+  (/Android/.test(navigator.userAgent) && /Home Assistant\//.test(navigator.userAgent));
+const browserLink = (url) => {
+  if (!inAndroidApp()) return `href="${esc(url)}" target="_blank" rel="noopener"`;
+  const { protocol, host, pathname, search } = new URL(url);
+  const intent = `scheme=${protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE`;
+  return `href="${esc(`intent://${host}${pathname}${search}#Intent;${intent};end`)}"`;
+};
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 class HomekeepListsPanel extends HTMLElement {
@@ -484,7 +495,7 @@ class HomekeepListsPanel extends HTMLElement {
         : "";
     const print =
       this._list && this._print?.listId === this._listId
-        ? `<a href="${esc(this._print.url)}" target="_blank" rel="noopener" data-key="print" aria-label="Print list" title="Print list">${svg(ICON_PRINT)}</a>`
+        ? `<a ${browserLink(this._print.url)} data-key="print" aria-label="Print list" title="Print list">${svg(ICON_PRINT)}</a>`
         : "";
     const edit =
       this._list && this._canEdit
